@@ -53,7 +53,14 @@
       <div class="card"><h3>LLM <span class="en">Reply phrasing (optional)</span></h3>
         <p class="muted">القرارات والاسعار كلها بتتحسب في الكود. الـ LLM بس بيصيغ الرد بلهجة طبيعية، واي رقم مش من النظام بيتلغي والرد بيرجع Template. المفتاح بيتخزن في المتصفح بس.</p>
         <form id="llmForm" class="grid"><label>Base URL<input name="baseUrl"></label><label>Model<input name="model"></label><label>API key<input name="apiKey" type="password" placeholder="sk-... / gsk_..." autocomplete="off"></label><button type="submit">حفظ / Save (فاضي = Templates)</button></form></div>
-      <div class="card">
+      <div class="card"><h3>بيانات المحل <span class="en">Store info (the agent answers from these)</span></h3>
+        <label>العنوان <span class="en">Address</span><input id="stAddr"></label>
+        <label>مواعيد الشغل <span class="en">Hours</span><input id="stHours"></label>
+        <label>مناطق التوصيل <span class="en">Delivery areas</span><input id="stAreas"></label>
+        <label>رسوم الشحن (جنيه) <span class="en">Delivery fee</span><input type="number" id="stFee" min="0"></label>
+        <label>مدة الاسترجاع (يوم) <span class="en">Return window</span><input type="number" id="stReturn" min="0"></label>
+        <p class="muted" id="stMap"></p></div>
+            <div class="card">
         <h3>الصفقات المقفولة <span class="en">Closed sales</span></h3>
         <div id="sales"><p class="muted">لسه مفيش صفقات. جرب المحادثة وقفل صفقة.</p></div>
         <button class="ghost" id="clearSales">مسح السجل</button>

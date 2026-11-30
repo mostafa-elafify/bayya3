@@ -53,6 +53,18 @@ const RULES = {
   need: /عاو[زذ]|عاي[زذ]|محتاج|بدور|عندك|اشتري|i need|looking for|شاحن|كفر|جراب|سماع|كابل|سلك|اسكرين|باور|حامل|هيدفون|فلاش|ميموري|ماوس|ساع[هة]|بطاريه|بتخلص|بتفصل/,
   add_more: /وكمان|كمان|ضيف|اضيف|معاه|معاها|حاجه تاني|اكسسوار/,
 };
+Object.assign(RULES, {
+  not_now: /مش (?:عاوز|عايز|عاوزه|عايزه|محتاج)[^ ]* (?:اشتري|اشتر|حاجه|حاجة)[^.]*دلوقتي|مش دلوقتي|بتفرج|لسه بدور|هفكر|بعدين|just looking|not now|مش ناوي/,
+  ask_returns: /ارجع|استرجاع|ارجاع|استبدل|بدل المنتج|بايظ|refund|return/,
+  complaint: /اشتك|شكوي|شكوى|زعلان|وحش|اتاخر|اتأخر|اتنصب|نصب|مش راضي|complain|مش شغال|باظ/,
+  ask_bot: /روبوت|بوت\b|ذكاء اصطناعي|انسان|بني ادم|بنى ادم|حقيقي|\bai\b|bot\b|robot/,
+  ask_store: /فين المحل|فين مكانكم|عنوانكم|عنوان المحل|بتفتحوا|بتقفلوا|مواعيد|ساعات الشغل|فرع|رقم المحل|رقمكم|location|مكانكم|لفين|محافظات|مناطق التوصيل|بتغطوا/,
+  smalltalk: /عامل ايه|عامله ايه|اخبارك|اخباركم|ايه الاخبار|اسمك ايه|انت اسمك|how are you|الحمد لله|ايه يا عم/,
+  rude: /غبي|حمار|زفت|اسكت|فاشل|حيوان|كلب|يلعن|يخرب|stupid|idiot|shut up/,
+  offtopic: /ماتش|الاهلي|الزمالك|كوره|كورة|الجو|الطقس|انتخاب|سياس|نكته|نكتة|وصفه|وصفة|كشري|رئيس|فيلم|مسلسل|اغنيه|اغنية|weather|football|joke/,
+});
+const SOCIAL = ['not_now', 'ask_returns', 'complaint', 'ask_bot', 'ask_store', 'smalltalk', 'rude', 'offtopic'];
+const SOCIAL_FIRST = ['rude', 'complaint', 'ask_returns', 'not_now', 'ask_bot', 'ask_store', 'offtopic', 'smalltalk'];
 const WEIGHT = 0.3;
 
 // ---------- helpers ----------
@@ -138,7 +150,7 @@ export class SalesAgent {
     const ent = parseEntities(userText);
     const u = await this.understand(userText);
     const t = normalize(userText);
-    const out = []; const say = (text) => out.push({ type: 'text', text });
+    const out = []; const say = (text, href) => out.push(href ? { type: 'text', text, href } : { type: 'text', text });
     const dbg = { intent: u.intent, ranked: u.ranked.map(([k, s]) => [k, +s.toFixed(3)]), entities: ent, hits: u.prods.slice(0, 3).map((r) => [r.ref, +r.score.toFixed(3)]), backend: this.index.backend.name, source: this.index.source, actions: [] };
     let intent = u.intent;
 
@@ -151,8 +163,18 @@ export class SalesAgent {
     const deviceOnly = ent.device && words.length <= 4 && !RULES.need.test(t) && !RULES.accept.test(t);
     const strongProduct = u.top && u.top.score > (this.index.backend.kind === 'sie' ? 0.55 : 0.3);
 
+    // 0. Anything that is not a sales move (small talk, returns, complaints, "not now", off-topic, rude) is handled first
+    //    and never forces the sale. Deterministic rule match, or SIE intent score clearly above every sales intent.
+    const ruled = SOCIAL_FIRST.find((k) => RULES[k].test(t));
+    const salesBest = Math.max(...u.ranked.filter(([k]) => !SOCIAL.includes(k)).map(([, sc]) => sc), 0);
+    const socialSie = ['not_now', 'ask_returns', 'complaint', 'ask_bot', 'ask_store', 'smalltalk', 'rude', 'offtopic'].map((k) => [k, u.scores[k] || 0]).sort((x, y) => y[1] - x[1])[0];
+    const ruleHitsSales = RULES.price_objection.test(t) || RULES.ask_discount.test(t);
+    let social = ruled && !(ruled === 'smalltalk' && (RULES.need.test(t) || RULES.accept.test(t))) && !((ruled === 'ask_returns' || ruled === 'offtopic') && ruleHitsSales) ? ruled : null;
+    if (!social && socialSie[1] > salesBest + 0.04 && socialSie[1] > (this.index.backend.kind === 'sie' ? 0.6 : 0.45) && !strongProduct) social = socialSie[0];
+    if (social) { intent = social; dbg.actions.push('non-sales intent: no pressure'); }
+
     // 1. Context beats raw intent guesses.
-    if (state.awaiting === 'details' && words.length <= 2 && RULES.accept.test(t) && !ent.phone) {
+    if (social) { /* handled below */ } else if (state.awaiting === 'details' && words.length <= 2 && RULES.accept.test(t) && !ent.phone) {
       intent = 'redo_details';
     } else if (state.awaiting === 'details' && !RULES.price_objection.test(t) && !RULES.ask_discount.test(t) && !/^(لا|مش)\b/.test(t) && !RULES.ask_delivery.test(t)) {
       intent = 'give_details'; this.captureDetails(state, userText);
@@ -182,14 +204,55 @@ export class SalesAgent {
       case 'accept': this.accept(state, say, out, dbg, a, seed); break;
       case 'decline_upsell': state.upsellId = null; state.stage = 'close'; dbg.actions.push('upsell-declined'); say(v(['ولا يهمك، كده تمام', 'تمام ولا يهمك'], seed)); this.askDetails(state, say, out, dbg, a, seed); break;
       case 'reject': this.reject(state, say, a, seed); break;
-      case 'ask_delivery': say(v([`التوصيل لحد باب البيت ${this.store.shipping} جنيه، ومجاني لو الطلب فوق ${this.store.freeShippingOver} جنيه`, `الشحن ${this.store.shipping} جنيه وببقى ببلاش لو فوق ${this.store.freeShippingOver}`], seed)); say('بيوصل خلال يوم لتلات ايام والدفع كاش عند الاستلام، تفتح الشحنة وتتأكد الاول'); if (state.awaiting !== 'details') this.nudge(state, say, a, seed); break;
+      case 'ask_delivery': if (/لفين|محافظ|مناطق/.test(t)) { say(`بنوصل ${this.info().deliveryAreas}`); say(`الشحن ${this.store.shipping} جنيه، ومجاني لو الطلب فوق ${this.store.freeShippingOver} جنيه`); break; } say(v([`التوصيل لحد باب البيت ${this.store.shipping} جنيه، ومجاني لو الطلب فوق ${this.store.freeShippingOver} جنيه`, `الشحن ${this.store.shipping} جنيه وببقى ببلاش لو فوق ${this.store.freeShippingOver}`], seed)); say('بيوصل خلال يوم لتلات ايام والدفع كاش عند الاستلام، تفتح الشحنة وتتأكد الاول'); if (state.awaiting !== 'details') this.nudge(state, say, a, seed); break;
       case 'redo_details': say(v(['تمام، ابعتلي بياناتك بس وانا اقفل الاوردر', 'حلو، محتاج بس الاسم والمنطقة ورقم الموبايل'], seed)); break;
       case 'give_details': this.details(state, say, out, dbg, a, seed); break;
       case 'bye': say(v([`تسلم ${a}، لو احتجت اي حاجة انا موجود`, `الله يسلمك، نورتنا وفي انتظارك في اي وقت`], seed)); break;
+      case 'not_now': case 'ask_returns': case 'complaint': case 'ask_bot': case 'ask_store': case 'smalltalk': case 'rude': case 'offtopic': this.social(intent, state, say, a, seed, t); break;
       case 'greeting': case 'first_greeting_late': say(`اهلا ${a}، محتاج ايه؟`); break;
       default: say(v([`مش فاهم قصدك اوي ${a}، قولي هتستخدمه في ايه وانا اقترحلك`, `ممكن توضحلي اكتر؟ محتاج ايه بالظبط؟`], seed));
     }
     return this.finish(state, out, dbg);
+  }
+
+  // Non-sales replies. They answer first, never push, and leave a door open back to helping.
+  info() { return { ...this.store, ...(this.settings.storeInfo || {}) }; }
+  social(kind, state, say, a, seed, t) {
+    const st = this.info(); const cur = state.focus ? this.product(state.focus) : null;
+    const door = cur
+      ? v([`ولو لسه مهتم بـ ${cur.nameAr} انا موجود وقت ما تحب`, `${cur.nameAr} هيفضل متاح، قولي بس لو حابب نكمل`], seed)
+      : v(['ولو احتجت حاجة للموبايل، شاحن او كفر او سماعة، قولي', 'وقت ما تحتاج اي اكسسوار انا هنا'], seed + 1);
+    switch (kind) {
+      case 'not_now':
+        state.awaiting = null; state.stage = 'discover';
+        say(v([`ولا يهمك ${a}، خد وقتك وبتفرج براحتك`, `تمام ${a}، مفيش ضغط خالص`, `براحتك خالص ${a}، الشراء مش لازم النهاردة`], seed));
+        say(cur ? `سيبتلك ${cur.nameAr} في بالي، ولما ترجع قولي وهكمل معاك من عند ما وقفنا` : 'ولما ترجع قولي محتاج ايه وهساعدك'); break;
+      case 'ask_returns':
+        say(v([`الاستبدال والاسترجاع متاح خلال ${st.returnDays} يوم من الاستلام، بشرط المنتج يكون بحالته ومعاه الفاتورة`, `تقدر ترجع او تبدل خلال ${st.returnDays} يوم لو المنتج سليم ومعاك الفاتورة`], seed));
+        say(v(['لو المنتج جالك بايظ او فيه عيب قولي رقم الاوردر واتصرف معاك فورا', 'وده بيشمل اي عيب تصنيع، قولي رقم الاوردر ونظبطها'], seed + 1)); break;
+      case 'complaint':
+        say(v([`حقك عليا ${a}، اسف جدا لو حصلت مشكلة`, `اسف جدا ${a}، مش ده المستوى اللي عايزينه ليك`], seed));
+        say(v(['قولي حصل ايه بالظبط ورقم الاوردر لو معاك، وانا هسجل المشكلة وصاحب المحل هيتواصل معاك بنفسه', 'احكيلي التفاصيل ورقم الاوردر وهحولها لصاحب المحل علشان تتحل بسرعة'], seed + 1)); break;
+      case 'ask_bot':
+        say(v(['انا المساعد الذكي بتاع المحل، مش بني ادم، بس بعرف الاسعار والمنتجات والخصومات اللي مسموحلي بيها', 'بصراحة انا مساعد ذكي بيرد باسم المحل. لو عايز تكلم صاحب المحل بنفسه قولي واحوله'], seed));
+        say(v(['وفي الاخر الاوردر بيوصل لصاحب المحل ويأكده معاك', 'قولي محتاج ايه ونشوف'], seed + 1)); break;
+      case 'ask_store': {
+        const hours = /بتفتح|بتقفل|مواعيد|ساعات|امتى/.test(t); const areas = /لفين|محافظ|مناطق|بتغط|توصل/.test(t);
+        const map = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(st.address + ' ' + st.name)}`;
+        if (areas) { say(`بنوصل ${st.deliveryAreas}`); say(`الشحن ${st.shipping} جنيه، ومجاني لو الطلب فوق ${st.freeShippingOver} جنيه`); }
+        else if (hours) { say(`${st.name} بتفتح ${st.hours}`); say(`العنوان: ${st.address}`); }
+        else { say(`${st.name} في ${st.address}`); say('ده مكانه على الخريطة', map); say(`وبنفتح ${st.hours}`); }
+        break; }
+      case 'smalltalk':
+        say(v([`الحمد لله تمام، اخبارك ايه انت ${a}؟`, `تمام الحمد لله، نورتنا ${a}`, `الله يسلمك، انا ${this.settings.agentName} من ${st.name}، تحت امرك`], seed));
+        say(door); break;
+      case 'rude':
+        say(v(['انا هنا اساعدك ومش عايز اضايقك، لو في حاجة مضايقاك قولي', 'خلينا نتكلم بهدوء، انا عايز اساعدك'], seed));
+        say(door); break;
+      case 'offtopic': default:
+        say(v([`ههه دي بعيدة عن شغلي ${a}، انا بتاع موبايلات واكسسوارات`, `مليش في الموضوع ده ${a}، انا تخصصي موبايلات واكسسواراتها`, `مش هقدر افيدك في ده ${a}، بس في الموبايلات انا اخرك`], seed));
+        say(door); break;
+    }
   }
 
   captureDetails(state, raw) {

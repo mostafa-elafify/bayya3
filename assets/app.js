@@ -36,7 +36,7 @@ const box = () => $('#messages');
 const time = () => new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, FAST ? 0 : ms));
 function scroll() { const m = box(); m.scrollTop = m.scrollHeight; }
-function bubble(who, text) { const d = document.createElement('div'); d.className = 'msg ' + who; d.textContent = text; const t = document.createElement('time'); t.textContent = time(); d.append(t); box().append(d); scroll(); }
+function bubble(who, text, href) { const d = document.createElement('div'); d.className = 'msg ' + who; if (href) { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '📍 ' + text; d.append(a); } else d.textContent = text; const t = document.createElement('time'); t.textContent = time(); d.append(t); box().append(d); scroll(); }
 function typing(on) { let t = $('#typingDots'); if (on && !t) { t = document.createElement('div'); t.id = 'typingDots'; t.className = 'typing'; t.innerHTML = '<i></i><i></i><i></i>'; box().append(t); $('#presence').textContent = 'بيكتب...'; } if (!on && t) { t.remove(); $('#presence').textContent = 'متصل الآن'; } scroll(); }
 function productCard(id) { const p = catalog.find((x) => x.id === id); const d = document.createElement('div'); d.className = 'pcard'; d.innerHTML = `<div class="cat"></div><h4></h4><div class="en2"></div><div class="price"></div>`; d.querySelector('.cat').textContent = p.category; d.querySelector('h4').textContent = p.nameAr; d.querySelector('.en2').textContent = `${p.nameEn} · ${p.brand}`; d.querySelector('.price').textContent = egp(p.price); box().append(d); scroll(); }
 function orderCard(o) {
@@ -76,13 +76,13 @@ async function send(text) {
   state = r.state;
   history.push({ role: 'user', text });
   if (llm.enabled) {
-    const idx = r.messages.map((m, i) => (m.type === 'text' ? i : -1)).filter((i) => i >= 0);
+    const idx = r.messages.map((m, i) => (m.type === 'text' && !m.href ? i : -1)).filter((i) => i >= 0);
     const out = await llm.rephrase({ settings: agent.settings, history, userText: text, drafts: idx.map((i) => r.messages[i].text), catalog: agent.catalog, focus: state.focus });
     if (out) { idx.forEach((i, k) => { r.messages[i].text = out[k]; }); r.debug.actions.push('LLM phrasing (numbers verified)'); } else r.debug.actions.push('template fallback');
   }
   for (const m of r.messages) if (m.type === 'text') history.push({ role: 'agent', text: m.text });
   for (const m of r.messages) {
-    if (m.type === 'text') { typing(true); await sleep(Math.min(450 + m.text.length * 24, 2400)); typing(false); bubble('agent', m.text); await sleep(250); }
+    if (m.type === 'text') { typing(true); await sleep(Math.min(450 + m.text.length * 24, 2400)); typing(false); bubble('agent', m.text, m.href); await sleep(250); }
     else if (m.type === 'product') { productCard(m.id); await sleep(200); }
     else if (m.type === 'order') { orderCard(m.order); recordSale(m.order); await sleep(200); }
   }
@@ -114,6 +114,7 @@ $('#resetBtn').onclick = () => resetChat();
 function recordSale(o) { const s = load(LS.sales, []); s.unshift(o); save(LS.sales, s.slice(0, 50)); renderOwner(); }
 function renderOwner() {
   $('#setMax').value = settings.maxDiscountPct; $('#setMargin').value = settings.minMarginPct; $('#setName').value = settings.agentName; $('#setTone').value = settings.tone; $('#setBundle').checked = !!settings.bundleHint;
+  renderStore();
   $('#agentTitle').textContent = `${settings.agentName} | ${STORE.name}`;
   const sales = load(LS.sales, []);
   const rev = sales.reduce((s, o) => s + o.total, 0), saved = sales.reduce((s, o) => s + o.discount, 0);
@@ -122,6 +123,11 @@ function renderOwner() {
   $('#catalog').innerHTML = '<tr><th>المنتج</th><th>القسم</th><th>السعر</th><th>التكلفة</th><th>ادنى سعر مسموح</th><th>مخزون</th></tr>' + catalog.map((p) => { const floor = Math.ceil(Math.max(Math.round(p.price * (1 - settings.maxDiscountPct / 100)), p.cost * (1 + settings.minMarginPct / 100))); return `<tr><td>${esc(p.nameAr)}<br><span class="en">${esc(p.nameEn)}</span></td><td>${p.category}</td><td><input type="number" data-id="${p.id}" value="${p.price}" min="1"></td><td>${p.cost}</td><td><b>${floor}</b></td><td>${p.stock}</td></tr>`; }).join('');
   document.querySelectorAll('#catalog input').forEach((i) => (i.onchange = () => { const p = catalog.find((x) => x.id === i.dataset.id); p.price = Math.max(1, +i.value || p.price); prices[p.id] = p.price; save(LS.prices, prices); renderOwner(); }));
 }
+function storeInfo() { return { ...STORE, ...(settings.storeInfo || {}) }; }
+const mapLink = (i) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(i.address + ' ' + STORE.name)}`;
+function renderStore() { const i = storeInfo(); $('#stAddr').value = i.address; $('#stHours').value = i.hours; $('#stAreas').value = i.deliveryAreas; $('#stFee').value = i.shipping; $('#stReturn').value = i.returnDays; $('#stMap').innerHTML = `<a href="${mapLink(i)}" target="_blank" rel="noopener">رابط الخريطة / Map link</a>`; }
+function applyStore() { settings = { ...settings, storeInfo: { address: $('#stAddr').value, hours: $('#stHours').value, deliveryAreas: $('#stAreas').value, shipping: Math.max(0, +$('#stFee').value || 0), returnDays: Math.max(0, +$('#stReturn').value || 0) } }; save(LS.settings, settings); if (agent) { agent.settings = { ...agent.settings, storeInfo: settings.storeInfo }; agent.store = { ...STORE, ...settings.storeInfo }; } renderStore(); }
+['stAddr', 'stHours', 'stAreas', 'stFee', 'stReturn'].forEach((id) => $('#' + id).addEventListener('change', applyStore));
 function applySettings() { settings = { ...settings, maxDiscountPct: Math.max(0, Math.min(40, +$('#setMax').value || 0)), minMarginPct: Math.max(0, +$('#setMargin').value || 0), agentName: $('#setName').value || 'كريم', tone: $('#setTone').value, bundleHint: $('#setBundle').checked }; save(LS.settings, settings); if (agent) agent.settings = { ...agent.settings, ...settings }; renderOwner(); }
 ['setMax', 'setMargin', 'setName', 'setTone', 'setBundle'].forEach((id) => $('#' + id).addEventListener('change', applySettings));
 $('#clearSales').onclick = () => { save(LS.sales, []); renderOwner(); };

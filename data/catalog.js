@@ -6,6 +6,10 @@ export const STORE = {
   name: 'الأمل موبايل',
   nameEn: 'Al-Amal Mobile',
   shipping: 50,
+  returnDays: 14,
+  address: 'شارع الجمهورية، بجوار محطة القطار، المنصورة، الدقهلية',
+  hours: 'كل يوم من 10 الصبح لحد 11 بالليل، والجمعة من 4 العصر لحد 11 بالليل',
+  deliveryAreas: 'المنصورة وطلخا وميت غمر ومعظم محافظات الدلتا والقاهرة',
   freeShippingOver: 1000,
 };
 
