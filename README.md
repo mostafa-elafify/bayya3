@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon-512.png" width="96" alt="Bayya3 logo"></p>
+
 # Bayya3 (بيّاع): an AI salesperson that sells on its own, on WhatsApp
 
 **Infer-a-thon with Superlinked, track: Agentic Businesses. Solo entry by Mostafa Elafify.**
