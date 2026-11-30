@@ -53,6 +53,19 @@ function orderCard(o) {
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+import { LlmPhraser } from '../src/llm.js';
+const LLM_KEY = 'bayya3.llm';
+let llm = new LlmPhraser(JSON.parse(localStorage.getItem(LLM_KEY) || '{}'));
+let history = [];
+function llmBadge() { const b = $('#llmBadge'); if (b) { b.textContent = llm.enabled ? `ردود: ${llm.label()}` : 'ردود: Templates'; b.className = 'badge ' + (llm.enabled ? 'on' : ''); } }
+async function initLlm() {
+  if (!llm.enabled) { try { const h = await (await fetch('/api/health')).json(); if (h.llm) llm = new LlmPhraser({ proxy: '/api/chat', model: h.llm }); } catch {} }
+  llmBadge();
+  const f = $('#llmForm'); if (!f) return;
+  const c = llm.cfg; f.baseUrl.value = c.baseUrl || 'https://api.groq.com/openai/v1'; f.model.value = c.model || 'llama-3.3-70b-versatile';
+  f.onsubmit = (e) => { e.preventDefault(); const cfg = f.apiKey.value ? { baseUrl: f.baseUrl.value.trim(), model: f.model.value.trim(), apiKey: f.apiKey.value.trim() } : {}; if (cfg.apiKey) localStorage.setItem(LLM_KEY, JSON.stringify(cfg)); else localStorage.removeItem(LLM_KEY); llm = new LlmPhraser(cfg); f.apiKey.value = ''; llmBadge(); };
+}
+
 async function send(text) {
   text = text.trim(); if (!text || busy || !agent) return;
   busy = true; bubble('user', text); $('#input').value = '';
@@ -61,6 +74,13 @@ async function send(text) {
   let r;
   try { r = await agent.respond(state, text); } catch (e) { typing(false); bubble('agent', 'حصلت مشكلة في الاتصال، جرب تاني من فضلك'); console.error(e); busy = false; return; }
   state = r.state;
+  history.push({ role: 'user', text });
+  if (llm.enabled) {
+    const idx = r.messages.map((m, i) => (m.type === 'text' ? i : -1)).filter((i) => i >= 0);
+    const out = await llm.rephrase({ settings: agent.settings, history, userText: text, drafts: idx.map((i) => r.messages[i].text), catalog: agent.catalog, focus: state.focus });
+    if (out) { idx.forEach((i, k) => { r.messages[i].text = out[k]; }); r.debug.actions.push('LLM phrasing (numbers verified)'); } else r.debug.actions.push('template fallback');
+  }
+  for (const m of r.messages) if (m.type === 'text') history.push({ role: 'agent', text: m.text });
   for (const m of r.messages) {
     if (m.type === 'text') { typing(true); await sleep(Math.min(450 + m.text.length * 24, 2400)); typing(false); bubble('agent', m.text); await sleep(250); }
     else if (m.type === 'product') { productCard(m.id); await sleep(200); }
@@ -108,4 +128,5 @@ $('#clearSales').onclick = () => { save(LS.sales, []); renderOwner(); };
 document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => { document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === t)); document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t.dataset.tab)); }));
 
 window.__bayya3 = { send, resetChat, get state() { return state; }, get backend() { return backendInfo; } };
+initLlm();
 boot();

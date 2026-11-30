@@ -13,7 +13,8 @@ const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'applic
 export const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
-    if (url.pathname === '/api/health') return json(res, 200, sie.info());
+    if (url.pathname === '/api/health') return json(res, 200, { ...sie.info(), llm: process.env.LLM_API_KEY ? (process.env.LLM_MODEL || 'llama-3.3-70b-versatile') : null });
+    if (url.pathname === '/api/chat' && req.method === 'POST' && process.env.LLM_API_KEY) { const b = await readBody(req); const r = await fetch(`${process.env.LLM_BASE_URL || 'https://api.groq.com/openai/v1'}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.LLM_API_KEY}` }, body: JSON.stringify({ ...b, model: process.env.LLM_MODEL || b.model }) }); res.writeHead(r.status, { 'content-type': 'application/json' }); return res.end(await r.text()); }
     if (url.pathname === '/api/embed' && req.method === 'POST') { const { texts, kind } = await readBody(req); if (!Array.isArray(texts) || texts.length > 64) return json(res, 400, { error: 'bad request' }); return json(res, 200, { vectors: await sie.embed(texts, kind) }); }
     if (url.pathname === '/api/rerank' && req.method === 'POST') { const { query, docs } = await readBody(req); const scores = await sie.rerank(query, docs); return json(res, scores ? 200 : 404, { scores }); }
     let p = path.normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');

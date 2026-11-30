@@ -16,7 +16,7 @@
     <button class="tab" data-tab="owner" role="tab">لوحة المالك <span class="en">Owner panel</span></button>
     <button class="tab" data-tab="how" role="tab">ازاي بيشتغل <span class="en">How it works</span></button>
   </nav>
-  <div class="badge" id="backendBadge" title="">...</div>
+  <div class="badge" id="backendBadge" title="">...</div><div class="badge" id="llmBadge" title="Reply phrasing mode"></div>
 </header>
 
 <main>
@@ -50,6 +50,9 @@
         <label class="row"><input type="checkbox" id="setBundle"> اقترح منتج مكمل عند الاعتراض على السعر <span class="en">Bundle hint</span></label>
         <p class="muted">المندوب مش هينزل تحت الحد ده مهما العميل زنّ: السعر النهائي دايما اكبر من التكلفة + الهامش.</p>
       </div>
+      <div class="card"><h3>LLM <span class="en">Reply phrasing (optional)</span></h3>
+        <p class="muted">القرارات والاسعار كلها بتتحسب في الكود. الـ LLM بس بيصيغ الرد بلهجة طبيعية، واي رقم مش من النظام بيتلغي والرد بيرجع Template. المفتاح بيتخزن في المتصفح بس.</p>
+        <form id="llmForm" class="grid"><label>Base URL<input name="baseUrl"></label><label>Model<input name="model"></label><label>API key<input name="apiKey" type="password" placeholder="sk-... / gsk_..." autocomplete="off"></label><button type="submit">حفظ / Save (فاضي = Templates)</button></form></div>
       <div class="card">
         <h3>الصفقات المقفولة <span class="en">Closed sales</span></h3>
         <div id="sales"><p class="muted">لسه مفيش صفقات. جرب المحادثة وقفل صفقة.</p></div>
