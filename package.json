@@ -1,0 +1,1 @@
+{ "name": "bayya3", "version": "1.0.0", "type": "module", "description": "Bayya3 (بيّاع): an autonomous Egyptian-dialect AI salesperson for WhatsApp, powered by SIE", "scripts": { "start": "node server.js", "vectors": "node scripts/build-vectors.mjs", "test": "node tests/sim.mjs local" }, "engines": { "node": ">=20" }, "license": "MIT" }

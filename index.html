@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>بيّاع | Bayya3, an AI salesperson on WhatsApp</title>
+<meta name="description" content="Bayya3 is an autonomous Egyptian-dialect salesperson that talks to customers on WhatsApp, handles objections, negotiates inside owner limits and closes the sale. Built on SIE.">
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="assets/icon.svg" alt="" width="34" height="34"><div><b>بيّاع</b> <span class="en">Bayya3</span><small>مندوب مبيعات بالذكاء الاصطناعي على واتساب</small></div></div>
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="chat" role="tab">محادثة العميل <span class="en">Customer chat</span></button>
+    <button class="tab" data-tab="owner" role="tab">لوحة المالك <span class="en">Owner panel</span></button>
+    <button class="tab" data-tab="how" role="tab">ازاي بيشتغل <span class="en">How it works</span></button>
+  </nav>
+  <div class="badge" id="backendBadge" title="">...</div>
+</header>
+
+<main>
+<section id="tab-chat" class="pane active">
+  <div class="chat-layout">
+    <div class="phone">
+      <div class="wa-head"><div class="avatar">ك</div><div class="who"><b id="agentTitle">كريم | الأمل موبايل</b><small id="presence">متصل الآن</small></div><button class="ghost" id="resetBtn" title="New conversation">↻ محادثة جديدة</button></div>
+      <div class="wa-body" id="messages" aria-live="polite"></div>
+      <div class="chips" id="chips"></div>
+      <form class="wa-input" id="form" autocomplete="off"><input id="input" placeholder="اكتب رسالة" aria-label="message"><button type="submit" aria-label="send">➤</button></form>
+    </div>
+    <aside class="brain" id="brain">
+      <h3>عقل المندوب <span class="en">Agent brain</span></h3>
+      <p class="muted">كل رد بيعدي على SIE الاول: فهم النية + مطابقة المنتج.</p>
+      <div id="brainBody" class="brain-body"><p class="muted">ابدأ محادثة وهتشوف هنا القرار بتاع كل رد.</p></div>
+    </aside>
+  </div>
+</section>
+
+<section id="tab-owner" class="pane">
+  <div class="owner">
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2">
+      <div class="card">
+        <h3>اعدادات المندوب <span class="en">Agent settings</span></h3>
+        <label>اقصى خصم مسموح (%) <span class="en">Max discount</span><input type="number" id="setMax" min="0" max="40"></label>
+        <label>اقل هامش ربح فوق التكلفة (%) <span class="en">Minimum margin over cost</span><input type="number" id="setMargin" min="0" max="50"></label>
+        <label>اسم المندوب <span class="en">Agent name</span><input id="setName"></label>
+        <label>اسلوب الكلام <span class="en">Tone</span>
+          <select id="setTone"><option value="friendly">ودود (يا باشا)</option><option value="professional">رسمي (حضرتك)</option><option value="street">شبابي (يا صاحبي)</option></select></label>
+        <label class="row"><input type="checkbox" id="setBundle"> اقترح منتج مكمل عند الاعتراض على السعر <span class="en">Bundle hint</span></label>
+        <p class="muted">المندوب مش هينزل تحت الحد ده مهما العميل زنّ: السعر النهائي دايما اكبر من التكلفة + الهامش.</p>
+      </div>
+      <div class="card">
+        <h3>الصفقات المقفولة <span class="en">Closed sales</span></h3>
+        <div id="sales"><p class="muted">لسه مفيش صفقات. جرب المحادثة وقفل صفقة.</p></div>
+        <button class="ghost" id="clearSales">مسح السجل</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>الكتالوج <span class="en">Catalog (EGP)</span></h3>
+      <div class="tablewrap"><table id="catalog"></table></div>
+    </div>
+  </div>
+</section>
+
+<section id="tab-how" class="pane">
+  <div class="how card">
+    <h3>ازاي بيّاع بيشتغل؟ <span class="en">How it works</span></h3>
+    <ol>
+      <li><b>العميل بيكتب بكلامه.</b> مفيش قوايم ولا ازرار. الرسالة بتتحول لـ vector عن طريق <b>SIE</b> (<code id="howModel">BAAI/bge-m3</code>).</li>
+      <li><b>SIE بيفهم النية.</b> بنقارن الرسالة بامثلة لكل نية (غالي، اخر سعر، تمام هاخده...) فبيفهم الكلام حتى لو اتقال بطريقة مختلفة.</li>
+      <li><b>SIE بيدور في الكتالوج.</b> "البطارية بتخلص قبل الضهر" بتوصل لباور بانك من غير كلمة باور بانك. التوافق مع نوع الموبايل بيتراجع بقواعد واضحة.</li>
+      <li><b>سياسة البيع بتقرر.</b> يسأل، يرشح، يرد على الاعتراض، يعرض خصم، يقفل. التنازل بيتم على 4 مراحل ومحدود باللي المالك حدده.</li>
+      <li><b>القفل.</b> بيجمع الاسم والمنطقة والموبايل ويطلع اوردر فيه الاصناف والخصم والشحن والاجمالي، جاهز للمالك ينفذه.</li>
+    </ol>
+    <p class="muted">Plain-language summary: SIE turns what the customer says and what the store sells into vectors, so matching works by meaning in Egyptian Arabic. A small, auditable sales policy then decides the next move, and the owner's discount limits are enforced in code, not in a prompt.</p>
+  </div>
+</section>
+</main>
+<script type="module" src="assets/app.js"></script>
+</body>
+</html>
